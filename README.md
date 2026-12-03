@@ -19,8 +19,9 @@ negara. Alat ini sengaja dibatasi:
 - Pemeriksaan gagal tertutup: target yang tidak bisa dibuktikan masuk lingkup ditolak.
 - Pemindai port (`ports`) hanya untuk loopback dan tidak punya `--allow`.
 
-Flag `--i-own-this` hanya pengingat. Alat ini tidak bisa memeriksa kepemilikan, tanggung
-jawab ada padamu.
+`--allow` ditolak tanpa `--i-own-this`, dan `--i-own-this` ditolak tanpa `--allow`, jadi
+tidak ada jalan ke host non-loopback tanpa keduanya. Tetapi alat ini tidak bisa memeriksa
+kepemilikan: flag itu konfirmasi darimu, bukan bukti. Tanggung jawab ada padamu.
 
 ## Pasang
 
