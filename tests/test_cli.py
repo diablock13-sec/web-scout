@@ -360,3 +360,37 @@ def test_crawl_json_is_valid(capsys):
     assert data["pages_checked"] == 1
     assert data["findings"]
     assert "urls" in data["findings"][0]
+
+
+# ---- crawl --html ----
+
+
+def test_crawl_html_report_written(tmp_path, capsys):
+    pages = {"/": (BARE, "<p>halo</p>")}
+    path = tmp_path / "laporan.html"
+    code = main(
+        ["crawl", "https://127.0.0.1:3000/", "--html", str(path)],
+        make_fetcher=factory(site(pages)),
+    )
+    assert code == 1
+    assert "web-scout" in path.read_text(encoding="utf-8")
+    assert "skor risiko" in capsys.readouterr().out
+
+
+def test_crawl_html_refuses_to_overwrite(tmp_path, capsys):
+    pages = {"/": (BARE, "<p>halo</p>")}
+    path = tmp_path / "laporan.html"
+    path.write_text("lama", encoding="utf-8")
+    code = main(
+        ["crawl", "https://127.0.0.1:3000/", "--html", str(path)],
+        make_fetcher=factory(site(pages)),
+    )
+    assert code == 2
+    assert path.read_text(encoding="utf-8") == "lama"
+    assert "tidak bisa menulis" in capsys.readouterr().err
+
+
+def test_crawl_json_includes_risk_score(capsys):
+    pages = {"/": (BARE, "<p>halo</p>")}
+    main(["crawl", "https://127.0.0.1:3000/", "--json"], make_fetcher=factory(site(pages)))
+    assert json.loads(capsys.readouterr().out)["risk_score"] > 0

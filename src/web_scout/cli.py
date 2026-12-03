@@ -23,6 +23,7 @@ from web_scout.ports import (
     parse_ports,
     run_scan,
 )
+from web_scout.report import render_html, risk_score
 from web_scout.scope import (
     Scope,
     ScopeError,
@@ -251,7 +252,10 @@ def format_site_text(site: SiteReport) -> str:
         detail = ", ".join(f"{_safe(k)} {v}" for k, v in sorted(c.skipped.items()))
         lines.append(f"Dilewati: {detail}")
     if site.groups:
-        lines += ["", f"{len(site.groups)} temuan unik:"]
+        lines += [
+            "",
+            f"{len(site.groups)} temuan unik (skor risiko heuristik: {risk_score(site.groups)}):",
+        ]
         for g in site.groups:
             f = g.finding
             shown = ", ".join(_safe(u) for u in g.urls[:MAX_URLS_SHOWN])
@@ -283,6 +287,7 @@ def format_site_json(site: SiteReport) -> str:
             "start": site.crawl_report.start,
             "pages_checked": site.pages_checked,
             "cors_pages": site.cors_pages,
+            "risk_score": risk_score(site.groups),
             "findings": [_group_dict(g) for g in site.groups],
             "skipped": site.skipped,
             "notes": site.notes,
@@ -302,6 +307,7 @@ def cmd_crawl(
     max_depth: int,
     max_pages: int,
     make_fetcher: FetcherFactory,
+    html_path: str | None = None,
 ) -> int:
     try:
         scope = build_scope(allow, i_own_this=i_own_this)
@@ -312,6 +318,14 @@ def cmd_crawl(
         return EXIT_ERROR
 
     print(format_site_json(site) if as_json else format_site_text(site))
+    if html_path:
+        try:
+            with open(html_path, "x", encoding="utf-8") as fh:
+                fh.write(render_html(site))
+        except OSError as e:
+            print(f"web-scout: tidak bisa menulis laporan HTML: {e.strerror}", file=sys.stderr)
+            return EXIT_ERROR
+        print(f"laporan HTML: {_safe(html_path)}", file=sys.stderr)
     if site.groups:
         return EXIT_FINDINGS
     failed = any(p.error for p in site.crawl_report.pages)
@@ -423,6 +437,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=30,
         help=f"jumlah halaman maksimum (bawaan 30, maksimum {MAX_PAGES_LIMIT})",
     )
+    crawl_parser.add_argument(
+        "--html",
+        metavar="BERKAS",
+        help="tulis laporan HTML ke BERKAS (ditolak kalau berkas sudah ada)",
+    )
     ports_parser = sub.add_parser(
         "ports",
         help="pindai port TCP (hanya loopback); port terbuka bukan temuan, kode keluar 0 kecuali galat",
@@ -469,6 +488,7 @@ def main(argv: list[str] | None = None, *, make_fetcher: FetcherFactory = Fetche
             as_json=args.json,
             max_depth=args.max_depth,
             max_pages=args.max_pages,
+            html_path=args.html,
             make_fetcher=make_fetcher,
         )
     run = {"headers": cmd_headers, "cors": cmd_cors, "cookies": cmd_cookies}[args.command]
