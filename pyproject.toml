@@ -1,7 +1,7 @@
 [project]
 name = "web-scout"
 version = "0.1.0"
-description = "Add your description here"
+description = "Pemindai keamanan web dasar untuk target milik sendiri: header, CORS, cookie, port, crawler."
 authors = [
     { name = "diablock13-sec", email = "diablock13@gmail.com" }
 ]
