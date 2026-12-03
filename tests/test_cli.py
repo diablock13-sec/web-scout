@@ -285,3 +285,78 @@ def test_cookies_out_of_scope_exits_two_without_a_request(capsys):
     assert code == 2
     assert seen == []
     assert capsys.readouterr().err.startswith("web-scout:")
+
+
+# ---- subperintah crawl ----
+
+
+def site(pages, fail=()):
+    """Situs palsu: pages memetakan path ke (header, isi); path di fail memutus koneksi."""
+
+    def handler(request):
+        path = request.url.path
+        if path in fail:
+            raise httpx.ConnectError("putus", request=request)
+        if path in pages:
+            headers, body = pages[path]
+            return httpx.Response(200, headers=headers, content=body)
+        return httpx.Response(404)
+
+    return handler
+
+
+def test_crawl_findings_exit_one(capsys):
+    pages = {"/": (BARE, "<p>halo</p>")}
+    code = main(["crawl", "https://127.0.0.1:3000/"], make_fetcher=factory(site(pages)))
+    assert code == 1
+    assert "temuan unik" in capsys.readouterr().out
+
+
+def test_crawl_clean_site_exit_zero(capsys):
+    pages = {"/": (GOOD, "<p>halo</p>")}
+    code = main(["crawl", "https://127.0.0.1:3000/"], make_fetcher=factory(site(pages)))
+    assert code == 0
+    assert "Tidak ada temuan" in capsys.readouterr().out
+
+
+def test_crawl_failed_page_exit_two_and_warns(capsys):
+    pages = {"/": (GOOD, '<a href="/a">a</a>')}
+    code = main(
+        ["crawl", "https://127.0.0.1:3000/"],
+        make_fetcher=factory(site(pages, fail={"/a"})),
+    )
+    out = capsys.readouterr().out
+    assert code == 2
+    assert "gagal diambil" in out
+
+
+def test_crawl_no_html_pages_exit_two(capsys):
+    pages = {"/": ([("content-type", "application/json")], "{}")}
+    code = main(["crawl", "https://127.0.0.1:3000/"], make_fetcher=factory(site(pages)))
+    assert code == 2
+    assert "tidak ada halaman HTML" in capsys.readouterr().out
+
+
+def test_crawl_out_of_scope_exit_two(capsys):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200)
+
+    code = main(["crawl", "http://203.0.113.7/"], make_fetcher=factory(handler))
+    assert code == 2
+    assert seen == []
+    assert "web-scout:" in capsys.readouterr().err
+
+
+def test_crawl_json_is_valid(capsys):
+    pages = {"/": (BARE, "<p>halo</p>")}
+    code = main(
+        ["crawl", "https://127.0.0.1:3000/", "--json"], make_fetcher=factory(site(pages))
+    )
+    data = json.loads(capsys.readouterr().out)
+    assert code == 1
+    assert data["pages_checked"] == 1
+    assert data["findings"]
+    assert "urls" in data["findings"][0]
