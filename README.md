@@ -129,6 +129,9 @@ termasuk tujuan redirect, dan menerapkan jeda antar permintaan serta batas ukura
 - Redirect ke asal lain dicatat sebagai galat dan isinya tidak diurai, tetapi permintaan
   ke tujuan redirect sudah terjadi karena `Fetcher` mengikutinya.
 - CORS hanya diuji dengan permintaan GET sederhana. Preflight (`OPTIONS`) tidak diuji.
+- Timeout berlaku per operasi (HTTP: 5 detik connect, 10 detik lainnya), bukan total per
+  respons. Server yang meneteskan byte pelan-pelan bisa menahan satu permintaan lebih lama
+  dari 10 detik. Ukuran respons dibatasi, waktu totalnya tidak.
 - Tidak mencari kerentanan aplikasi (injeksi, XSS, kontrol akses). Alat ini memeriksa
   konfigurasi, bukan logika aplikasi.
 - Hasil bersih tidak membuktikan situs aman. Absennya temuan hanya berarti pemeriksaan
