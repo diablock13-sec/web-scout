@@ -3,6 +3,19 @@
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/), versi mengikuti
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Ditambahkan
+
+- `crawl --html BERKAS`: laporan HTML satu halaman, semua teks dari server di-escape, tanpa
+  skrip dan tautan, tidak menimpa berkas yang sudah ada.
+- Skor risiko heuristik (bobot keparahan x faktor keyakinan) di keluaran teks, JSON
+  (`risk_score`), dan HTML.
+
+### Diubah
+
+- README: menjelaskan bahwa timeout berlaku per operasi, bukan total per respons.
+
 ## [0.1.0] - 2026-12-03
 
 Rilis pertama.

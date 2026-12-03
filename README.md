@@ -53,6 +53,7 @@ uv run web-scout headers http://127.0.0.1:3000/    # header keamanan satu URL
 uv run web-scout cors    http://127.0.0.1:3000/    # CORS (mengirim 4 permintaan GET)
 uv run web-scout cookies http://127.0.0.1:3000/    # flag cookie dari satu respons
 uv run web-scout crawl   http://127.0.0.1:3000/ --max-depth 2 --max-pages 30
+uv run web-scout crawl   http://127.0.0.1:3000/ --html laporan.html   # tidak menimpa berkas lama
 uv run web-scout ports   http://127.0.0.1:3000/ --ports 80,443,3000-3010
 ```
 
@@ -98,6 +99,19 @@ CORS    : diperiksa di 1 halaman (maksimum 5)
 Tiap temuan membawa tingkat keparahan, tingkat keyakinan, bukti, dan saran perbaikan.
 Temuan yang sama di banyak halaman digabung menjadi satu entri dengan daftar halamannya.
 
+## Laporan HTML dan skor risiko
+
+`crawl --html BERKAS` menulis laporan HTML satu halaman. Berkas yang sudah ada tidak
+ditimpa (perintah gagal dengan kode 2). Semua teks dari server di-escape, karakter kendali
+diganti `?`, dan halaman tidak memuat skrip, tautan, atau sumber luar (CSP
+`default-src 'none'`). Laporan memuat URL target, jadi simpan dengan hati-hati kalau
+targetnya bukan lab.
+
+Keluaran teks dan JSON juga memuat skor risiko. Skor = jumlah (bobot keparahan x faktor
+keyakinan) per temuan unik: tinggi 10, sedang 5, rendah 1; keyakinan tinggi 1,0, sedang
+0,6, rendah 0,3. Bobot itu tebakan, bukan hasil pengukuran, jadi skor hanya berguna untuk
+membandingkan dua pindaian situs yang sama. Skor 0 bukan bukti situs aman.
+
 ## Apa yang diperiksa
 
 - **Header**: `Content-Security-Policy`, `Strict-Transport-Security` (hanya untuk respons
@@ -139,7 +153,6 @@ termasuk tujuan redirect, dan menerapkan jeda antar permintaan serta batas ukura
 
 ## Belum ada
 
-- Laporan HTML dan skor risiko total (rencana `v0.2.0`). Keluaran sekarang teks dan JSON.
 - Demo GIF.
 - Perbandingan dengan OWASP ZAP pada Juice Shop atau DVWA: belum dijalankan, jadi belum ada
   klaim tentang apa yang terlewat dibanding ZAP.
