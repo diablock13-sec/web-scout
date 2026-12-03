@@ -11,6 +11,7 @@ from importlib import metadata
 from web_scout.client import Fetcher, FetchError, Response
 from web_scout.cookies import CookieReport, check_cookies
 from web_scout.cors import CorsReport, run_probes
+from web_scout.crawl import MAX_DEPTH_LIMIT, MAX_PAGES_LIMIT
 from web_scout.headers import Finding, HeaderReport, check_headers
 from web_scout.ports import (
     DEFAULT_CONCURRENCY,
@@ -29,6 +30,7 @@ from web_scout.scope import (
     check_connectable,
     check_target,
 )
+from web_scout.sitescan import MAX_CORS_PAGES, SiteReport, scan_site
 
 EXIT_OK = 0
 EXIT_FINDINGS = 1
@@ -223,6 +225,99 @@ def cmd_cookies(
     return EXIT_FINDINGS if report.findings else EXIT_OK
 
 
+MAX_URLS_SHOWN = 5
+
+
+def _group_dict(group) -> dict:
+    data = asdict(group.finding)
+    data.pop("url")
+    data["urls"] = group.urls
+    return data
+
+
+def format_site_text(site: SiteReport) -> str:
+    c = site.crawl_report
+    failed = [p for p in c.pages if p.error]
+    lines = [
+        f"Awal    : {_safe(c.start)}",
+        f"Halaman : {len(c.pages)} dicatat, {site.pages_checked} diperiksa, {len(failed)} gagal",
+        f"robots  : {_safe(c.robots)}",
+    ]
+    if c.limit_hit:
+        lines.append("Batas jumlah halaman tercapai: situs mungkin lebih besar dari yang dipindai.")
+    if site.cors_pages:
+        lines.append(f"CORS    : diperiksa di {site.cors_pages} halaman (maksimum {MAX_CORS_PAGES})")
+    if c.skipped:
+        detail = ", ".join(f"{_safe(k)} {v}" for k, v in sorted(c.skipped.items()))
+        lines.append(f"Dilewati: {detail}")
+    if site.groups:
+        lines += ["", f"{len(site.groups)} temuan unik:"]
+        for g in site.groups:
+            f = g.finding
+            shown = ", ".join(_safe(u) for u in g.urls[:MAX_URLS_SHOWN])
+            more = len(g.urls) - MAX_URLS_SHOWN
+            suffix = f" (+{more} lagi)" if more > 0 else ""
+            lines += [
+                "",
+                f"[{f.severity.upper()}] {f.title}  (keyakinan: {f.confidence}, {len(g.urls)} halaman)",
+                f"  bukti  : {f.evidence}",
+                f"  saran  : {f.advice}",
+                f"  halaman: {shown}{suffix}",
+            ]
+    else:
+        lines += ["", "Tidak ada temuan pada halaman yang diperiksa."]
+    if failed:
+        lines += ["", f"PERINGATAN: {len(failed)} halaman gagal diambil; hasil tidak lengkap."]
+    if site.pages_checked == 0:
+        lines += ["", "PERINGATAN: tidak ada halaman HTML yang berhasil diperiksa."]
+    if site.notes:
+        lines += ["", *site.notes]
+    lines += _skipped_lines(site.skipped)
+    lines += ["", "Keterbatasan crawler:", *[f"  - {x}" for x in c.limitations]]
+    return "\n".join(lines)
+
+
+def format_site_json(site: SiteReport) -> str:
+    return json.dumps(
+        {
+            "start": site.crawl_report.start,
+            "pages_checked": site.pages_checked,
+            "cors_pages": site.cors_pages,
+            "findings": [_group_dict(g) for g in site.groups],
+            "skipped": site.skipped,
+            "notes": site.notes,
+            "crawl": asdict(site.crawl_report),
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+
+
+def cmd_crawl(
+    url: str,
+    *,
+    allow: list[str],
+    i_own_this: bool,
+    as_json: bool,
+    max_depth: int,
+    max_pages: int,
+    make_fetcher: FetcherFactory,
+) -> int:
+    try:
+        scope = build_scope(allow, i_own_this=i_own_this)
+        with make_fetcher(scope) as fetcher:
+            site = scan_site(fetcher, url, max_depth=max_depth, max_pages=max_pages)
+    except (ScopeError, FetchError) as e:
+        print(f"web-scout: {e}", file=sys.stderr)
+        return EXIT_ERROR
+
+    print(format_site_json(site) if as_json else format_site_text(site))
+    if site.groups:
+        return EXIT_FINDINGS
+    failed = any(p.error for p in site.crawl_report.pages)
+    return EXIT_ERROR if failed or site.pages_checked == 0 else EXIT_OK
+
+
 def format_ports_text(report: PortReport) -> str:
     states = [r.state for r in report.results]
     summary = ", ".join(f"{states.count(s)} {s}" for s in ("open", "closed", "filtered", "error"))
@@ -311,6 +406,23 @@ def build_parser() -> argparse.ArgumentParser:
     _target_options(
         sub.add_parser("cookies", help="periksa flag cookie (Secure, HttpOnly, SameSite)")
     )
+    crawl_parser = sub.add_parser(
+        "crawl",
+        help="telusuri link satu situs, periksa header, cookie, dan CORS tiap halaman HTML",
+    )
+    _target_options(crawl_parser)
+    crawl_parser.add_argument(
+        "--max-depth",
+        type=int,
+        default=2,
+        help=f"kedalaman link dari URL awal (bawaan 2, maksimum {MAX_DEPTH_LIMIT})",
+    )
+    crawl_parser.add_argument(
+        "--max-pages",
+        type=int,
+        default=30,
+        help=f"jumlah halaman maksimum (bawaan 30, maksimum {MAX_PAGES_LIMIT})",
+    )
     ports_parser = sub.add_parser(
         "ports",
         help="pindai port TCP (hanya loopback); port terbuka bukan temuan, kode keluar 0 kecuali galat",
@@ -348,6 +460,16 @@ def main(argv: list[str] | None = None, *, make_fetcher: FetcherFactory = Fetche
             concurrency=args.concurrency,
             timeout=args.timeout,
             as_json=args.json,
+        )
+    if args.command == "crawl":
+        return cmd_crawl(
+            args.url,
+            allow=args.allow or [],
+            i_own_this=args.i_own_this,
+            as_json=args.json,
+            max_depth=args.max_depth,
+            max_pages=args.max_pages,
+            make_fetcher=make_fetcher,
         )
     run = {"headers": cmd_headers, "cors": cmd_cors, "cookies": cmd_cookies}[args.command]
     return run(

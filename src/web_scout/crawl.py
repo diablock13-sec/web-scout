@@ -8,12 +8,13 @@ JavaScript, tidak mengikuti <form>, <base>, meta refresh, atau sitemap.xml.
 import contextlib
 import json
 from collections import Counter, deque
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
-from web_scout.client import USER_AGENT, Fetcher, FetchError
+from web_scout.client import USER_AGENT, Fetcher, FetchError, Response
 from web_scout.scope import ScopeError, check_target
 
 MAX_DEPTH_LIMIT = 5
@@ -177,7 +178,12 @@ def _load_robots(fetcher: Fetcher, start: str) -> tuple[RobotFileParser | None, 
 
 
 def crawl(
-    fetcher: Fetcher, start_url: str, *, max_depth: int = 2, max_pages: int = 30
+    fetcher: Fetcher,
+    start_url: str,
+    *,
+    max_depth: int = 2,
+    max_pages: int = 30,
+    on_page: Callable[[Response], None] | None = None,
 ) -> CrawlReport:
     """Telusuri link satu asal secara melebar (BFS). URL awal di luar lingkup melempar
     ScopeError; kegagalan satu halaman dicatat di laporan dan crawl berlanjut."""
@@ -262,6 +268,8 @@ def crawl(
                 seen.add(key)
                 queue.append((absolute, depth + 1))
         report.pages.append(Page(final, depth, response.status, kind, internal))
+        if on_page is not None and response.status == 200 and kind in HTML_TYPES:
+            on_page(response)
 
     report.skipped = dict(skipped)
     report.outside_examples = sorted(outside)
